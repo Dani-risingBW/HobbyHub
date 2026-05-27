@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hobbyhub
+  namespace: hobbyhub-dev
+  annotations:
+    app.lilly.com/flux.automated: "true"
+    app.lilly.com/flux.simple.hobbyhub: "283234040926;hobbyhub;glob:dev-*"
+    wave.pusher.com/update-on-config-change: "true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hobbyhub
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hobbyhub
+        app.lrl.lilly.com/compute: serverless
+    spec:
+      containers:
+      - name: hobbyhub
+        image: 283234040926.dkr.ecr.us-east-2.amazonaws.com/hobbyhub:dev-latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          limits:
+            cpu: "250m"
+            memory: "256Mi"
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+      nodeSelector:
+        app.lilly.com/env: dev
+        app.lilly.com/node-kind: general-purpose
+      tolerations:
+      - key: app.lilly.com/env
+        value: "dev"
+        effect: "NoSchedule"
+      imagePullSecrets:
+      - name: ecr-pull-secret
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hobbyhub
+  namespace: hobbyhub-dev
+spec:
+  ports:
+  - port: 8080
+    targetPort: 8080
+    protocol: TCP
+  selector:
+    app.kubernetes.io/name: hobbyhub
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: hobbyhub-ingress
+  namespace: hobbyhub-dev
+  annotations:
+    lilly.com/security_groups: |
+      [
+        {
+          "Route": "/",
+          "Method": "",
+          "AllowAllUsers": true
+        }
+      ]
+spec:
+  rules:
+  - host: hobbyhub.apps-d.lrl.lilly.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: hobbyhub
+            port:
+              number: 8080
